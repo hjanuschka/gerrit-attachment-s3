@@ -6,7 +6,7 @@ Example `AttachmentStorage` plugin for [Gerrit image attachments](https://issues
 
 ## Build and install
 
-Requires Java 21+, Maven, and a locally built Gerrit WAR containing the *unuploaded* `AttachmentStorage` change in [CL 660383](https://gerrit-review.googlesource.com/c/gerrit/+/660383). The script extracts the three Gerrit API JARs from that WAR into ignored `.build-libs/`; it does not commit Gerrit binaries.
+Requires Java 21+, Maven, and a locally built Gerrit WAR containing the pending `AttachmentStorage` change in [CL 660383](https://gerrit-review.googlesource.com/c/gerrit/+/660383) (PS2 or newer). The script extracts the three Gerrit API JARs from that WAR into ignored `.build-libs/`; it does not commit Gerrit binaries.
 
 ```sh
 ./build.sh /path/to/gerrit-checkout
