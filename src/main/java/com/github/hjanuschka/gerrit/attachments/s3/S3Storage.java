@@ -5,27 +5,23 @@ package com.github.hjanuschka.gerrit.attachments.s3;
 
 import com.google.gerrit.entities.Change;
 import com.google.gerrit.entities.Project;
-import com.google.gerrit.extensions.restapi.BadRequestException;
 import com.google.gerrit.extensions.restapi.ResourceNotFoundException;
 import com.google.gerrit.server.change.AttachmentStorage;
 import com.google.gerrit.server.config.PluginConfigFactory;
 import com.google.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
-import software.amazon.awssdk.core.exception.SdkException;
 
 public class S3Storage implements AttachmentStorage {
   private final S3Client s3;
@@ -49,33 +45,22 @@ public class S3Storage implements AttachmentStorage {
     s3 = builder.build();
   }
 
+  S3Storage(S3Client s3, String bucket) {
+    this.s3 = s3;
+    this.bucket = bucket;
+  }
+
   private static String prefix(Project.NameKey project, Change.Id changeId) {
     return project.get() + "/" + changeId.get() + "/";
   }
 
   @Override
-  public synchronized String upload(Project.NameKey project, Change.Id changeId, byte[] bytes,
-      int maxImages) throws IOException, BadRequestException {
-    String id;
+  public void write(Project.NameKey project, Change.Id changeId, String id, byte[] bytes)
+      throws IOException {
     try {
-      var digest = MessageDigest.getInstance("SHA-1");
-      digest.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.UTF_8));
-      id = HexFormat.of().formatHex(digest.digest(bytes));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IOException(e);
-    }
-    String prefix = prefix(project, changeId);
-    String key = prefix + id;
-    try {
-      var objects = s3.listObjectsV2(ListObjectsV2Request.builder().bucket(bucket)
-          .prefix(prefix).maxKeys(maxImages + 1).build()).contents();
-      if (objects.stream().anyMatch(object -> object.key().equals(key))) return id;
-      if (objects.size() >= maxImages) {
-        throw new BadRequestException("Too many attachments on this change");
-      }
-      s3.putObject(PutObjectRequest.builder().bucket(bucket).key(key).build(),
+      s3.putObject(
+          PutObjectRequest.builder().bucket(bucket).key(prefix(project, changeId) + id).build(),
           RequestBody.fromBytes(bytes));
-      return id;
     } catch (SdkException e) {
       throw new IOException("S3 image upload failed", e);
     }
@@ -85,8 +70,17 @@ public class S3Storage implements AttachmentStorage {
   public byte[] read(Project.NameKey project, Change.Id changeId, String id, int maxSize)
       throws IOException, ResourceNotFoundException {
     try {
-      byte[] bytes = s3.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket)
-          .key(prefix(project, changeId) + id).range("bytes=0-" + maxSize).build()).asByteArray();
+      String key = prefix(project, changeId) + id;
+      if (s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build()).contentLength()
+          > maxSize) throw new ResourceNotFoundException("Attachment not found");
+      byte[] bytes =
+          s3.getObjectAsBytes(
+                  GetObjectRequest.builder()
+                      .bucket(bucket)
+                      .key(key)
+                      .range("bytes=0-" + maxSize)
+                      .build())
+              .asByteArray();
       if (bytes.length > maxSize) throw new ResourceNotFoundException("Attachment not found");
       return bytes;
     } catch (S3Exception e) {
@@ -94,6 +88,16 @@ public class S3Storage implements AttachmentStorage {
       throw new IOException("S3 image read failed", e);
     } catch (SdkException e) {
       throw new IOException("S3 image read failed", e);
+    }
+  }
+
+  @Override
+  public void delete(Project.NameKey project, Change.Id changeId, String id) throws IOException {
+    try {
+      s3.deleteObject(
+          DeleteObjectRequest.builder().bucket(bucket).key(prefix(project, changeId) + id).build());
+    } catch (SdkException e) {
+      throw new IOException("S3 image deletion failed", e);
     }
   }
 }

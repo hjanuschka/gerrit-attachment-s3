@@ -12,6 +12,7 @@
   <dependencies>
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>2.59.15</version></dependency>
     <dependency><groupId>com.google.inject</groupId><artifactId>guice</artifactId><version>6.0.0</version><scope>provided</scope></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
     <dependency><groupId>local.gerrit</groupId><artifactId>server</artifactId><version>1</version><scope>system</scope><systemPath>${project.basedir}/.build-libs/server.jar</systemPath></dependency>
     <dependency><groupId>local.gerrit</groupId><artifactId>entities</artifactId><version>1</version><scope>system</scope><systemPath>${project.basedir}/.build-libs/entities.jar</systemPath></dependency>
     <dependency><groupId>local.gerrit</groupId><artifactId>extensions</artifactId><version>1</version><scope>system</scope><systemPath>${project.basedir}/.build-libs/extensions.jar</systemPath></dependency>
