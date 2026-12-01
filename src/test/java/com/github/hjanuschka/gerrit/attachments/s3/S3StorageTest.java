@@ -21,7 +21,7 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 
 public class S3StorageTest {
   @Test
-  public void writeReadDeleteWithLocalS3() throws Exception {
+  public void writeReadDeleteWithConfiguredBucket() throws Exception {
     String endpoint = System.getenv("ATTACHMENT_S3_TEST_ENDPOINT");
     String bucket = System.getenv("ATTACHMENT_S3_TEST_BUCKET");
     assumeTrue(endpoint != null && bucket != null);

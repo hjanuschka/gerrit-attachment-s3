@@ -1,39 +1,70 @@
-# S3 attachment storage for Gerrit
+# Amazon S3 attachment storage for Gerrit
 
-Example `AttachmentStorage` plugin for [Gerrit image attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks the change ACL, validates image uploads, and serves the images; this plugin stores their bytes in an S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. Credentials come from the AWS SDK default provider chain, not `gerrit.config`. A custom endpoint supports S3-compatible local testing.
+`AttachmentStorage` plugin for [Gerrit image attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks change visibility, validates uploads, and serves images; this plugin stores the bytes in a private S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. Credentials come from the AWS SDK default provider chain, not `gerrit.config`.
 
-Gerrit keeps the 20-image quota in a shared Git ref and uses compare-and-swap to coordinate uploads across nodes. Gerrit removes image bytes after 30 days when no published comment, change message, or saved draft references them. Use a Gerrit WAR containing the corresponding updated `AttachmentStorage` API, not the earlier PS2 interface. Backend migration remains an administrator operation: do not switch an existing site to this plugin before moving its stored image bytes. This sample has been tested with a local S3-compatible emulator, not AWS S3.
+Gerrit enforces the 20-image-per-change quota in a shared Git ref and deletes unreferenced uploads after 30 days. Use a Gerrit WAR containing the revised [`AttachmentStorage` API in CL 660383 PS3](https://gerrit-review.googlesource.com/c/gerrit/+/660383/3).
 
 ## Build and install
 
-Requires Java 21+, Maven, and a locally built Gerrit WAR containing the updated (currently local) `AttachmentStorage` API from [CL 660383](https://gerrit-review.googlesource.com/c/gerrit/+/660383). The script extracts the three Gerrit API JARs from that WAR into ignored `.build-libs/`; it does not commit Gerrit binaries.
+Requires Java 21+, Maven, and a built Gerrit checkout at CL 660383 PS3 or newer. The build script extracts the Gerrit API JARs from that checkout's WAR into ignored `.build-libs/`.
 
 ```sh
 ./build.sh /path/to/gerrit-checkout
 cp target/attachment-s3-0.1.0-SNAPSHOT.jar /path/to/site/plugins/attachment-s3.jar
 ```
 
-Configure the site in `etc/gerrit.config` and restart Gerrit:
+## Configure Amazon S3
+
+Create a globally unique, private bucket in the region where Gerrit runs (replace the example bucket name):
+
+```sh
+BUCKET=my-company-gerrit-images
+aws s3api create-bucket --bucket "$BUCKET" --region us-east-1
+aws s3api put-public-access-block --bucket "$BUCKET" \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
+
+Grant the IAM role used by the Gerrit process access to that bucket. For example, save this as `attachment-s3-policy.json`, substituting your bucket name:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::my-company-gerrit-images/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::my-company-gerrit-images"
+    }
+  ]
+}
+```
+
+Attach it to your existing Gerrit role, for example:
+
+```sh
+aws iam put-role-policy --role-name gerrit-server \
+  --policy-name GerritImageAttachments \
+  --policy-document file://attachment-s3-policy.json
+```
+
+On an AWS host, attach that role to the Gerrit instance or workload. Elsewhere, configure the [AWS SDK default credential chain](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/credentials-chain.html) in Gerrit's service environment (for example, `AWS_PROFILE`); do not put access keys in `gerrit.config`.
+
+Set `etc/gerrit.config` and restart Gerrit:
 
 ```ini
 [attachments]
   enabled = true
 [plugin "attachment-s3"]
-  bucket = my-private-attachments
+  bucket = my-company-gerrit-images
   region = us-east-1
-  # Optional for local S3-compatible emulators only:
-  # endpoint = http://127.0.0.1:19090
 ```
 
-Supply AWS credentials through an instance profile, workload identity, or the [AWS SDK default credential chain](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/credentials-chain.html). For LocalS3, create the bucket first and launch Gerrit with `AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1`. Keep the bucket private: Gerrit, not S3, controls download access.
-
-To exercise byte-accurate write/read and idempotent deletion against an existing LocalS3 bucket:
-
-```sh
-ATTACHMENT_S3_TEST_ENDPOINT=http://127.0.0.1:19090 \
-ATTACHMENT_S3_TEST_BUCKET=gerrit-attachment-demo ./build.sh /path/to/gerrit-checkout
-```
-
-Only one `AttachmentStorage` plugin should be enabled at a time. Switching from Git or another backend without migrating existing bytes breaks previously posted image URLs. This example was exercised with Gerrit REST upload/download and the `luofuxiang/local-s3` emulator; it has not been tested against AWS S3.
+Keep the bucket private: Gerrit, not S3, controls download access. Enable only one `AttachmentStorage` plugin at a time. If the site already has images in Git or another backend, migrate their bytes before switching or existing image URLs will break. Access requires shared atomic Git ref updates across Gerrit writers. Live AWS S3 deployment has not been verified yet.
 
 Apache-2.0 licensed. No release binaries are published.
