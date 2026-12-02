@@ -11,6 +11,11 @@ import com.google.gerrit.server.config.PluginConfigFactory;
 import com.google.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -26,6 +31,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 public class S3Storage implements AttachmentStorage {
   private final S3Client s3;
   private final String bucket;
+  private final String publicBaseUrl;
 
   @Inject
   public S3Storage(PluginConfigFactory configFactory) {
@@ -34,6 +40,7 @@ public class S3Storage implements AttachmentStorage {
     if (bucket == null || bucket.isBlank()) {
       throw new IllegalArgumentException("plugin.attachment-s3.bucket is required");
     }
+    publicBaseUrl = publicBaseUrl(config.getString("publicBaseUrl"));
     var builder = S3Client.builder().credentialsProvider(DefaultCredentialsProvider.create());
     String region = config.getString("region");
     if (region != null) builder.region(Region.of(region));
@@ -46,8 +53,32 @@ public class S3Storage implements AttachmentStorage {
   }
 
   S3Storage(S3Client s3, String bucket) {
+    this(s3, bucket, null);
+  }
+
+  S3Storage(S3Client s3, String bucket, String publicBaseUrl) {
     this.s3 = s3;
     this.bucket = bucket;
+    this.publicBaseUrl = publicBaseUrl(publicBaseUrl);
+  }
+
+  private static String publicBaseUrl(String value) {
+    if (value == null) return null;
+    URI uri = URI.create(value);
+    if (!"https".equals(uri.getScheme())
+        || uri.getHost() == null
+        || uri.getUserInfo() != null
+        || uri.getQuery() != null
+        || uri.getFragment() != null) {
+      throw new IllegalArgumentException("plugin.attachment-s3.publicBaseUrl must be an HTTPS URL");
+    }
+    return value.replaceAll("/+$", "");
+  }
+
+  private static String encodePath(String key) {
+    return Arrays.stream(key.split("/", -1))
+        .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
+        .collect(Collectors.joining("/"));
   }
 
   private static String prefix(Project.NameKey project, Change.Id changeId) {
@@ -55,11 +86,16 @@ public class S3Storage implements AttachmentStorage {
   }
 
   @Override
-  public void write(Project.NameKey project, Change.Id changeId, String id, byte[] bytes)
+  public void write(
+      Project.NameKey project, Change.Id changeId, String id, byte[] bytes, String contentType)
       throws IOException {
     try {
       s3.putObject(
-          PutObjectRequest.builder().bucket(bucket).key(prefix(project, changeId) + id).build(),
+          PutObjectRequest.builder()
+              .bucket(bucket)
+              .key(prefix(project, changeId) + id)
+              .contentType(contentType)
+              .build(),
           RequestBody.fromBytes(bytes));
     } catch (SdkException e) {
       throw new IOException("S3 image upload failed", e);
@@ -89,6 +125,13 @@ public class S3Storage implements AttachmentStorage {
     } catch (SdkException e) {
       throw new IOException("S3 image read failed", e);
     }
+  }
+
+  @Override
+  public Optional<String> directReadUrl(Project.NameKey project, Change.Id changeId, String id) {
+    return publicBaseUrl == null
+        ? Optional.empty()
+        : Optional.of(publicBaseUrl + "/" + encodePath(prefix(project, changeId) + id));
   }
 
   @Override

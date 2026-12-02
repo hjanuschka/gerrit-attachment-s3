@@ -4,6 +4,7 @@
 package com.github.hjanuschka.gerrit.attachments.s3;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 
@@ -20,6 +21,24 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 
 public class S3StorageTest {
+  @Test
+  public void directReadUrlIsOptionalAndEncodesObjectPath() {
+    var project = Project.nameKey("team/my repo");
+    var change = Change.id(123);
+    String id = "a".repeat(40);
+    assertEquals(
+        java.util.Optional.empty(),
+        new S3Storage(null, "images").directReadUrl(project, change, id));
+    assertEquals(
+        "https://images.s3.us-east-1.amazonaws.com/team/my%20repo/123/" + id,
+        new S3Storage(null, "images", "https://images.s3.us-east-1.amazonaws.com/")
+            .directReadUrl(project, change, id)
+            .orElseThrow());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new S3Storage(null, "images", "http://images.example.com"));
+  }
+
   @Test
   public void writeReadDeleteWithConfiguredBucket() throws Exception {
     String endpoint = System.getenv("ATTACHMENT_S3_TEST_ENDPOINT");
@@ -38,7 +57,7 @@ public class S3StorageTest {
       var change = Change.id(999001);
       String id = UUID.randomUUID().toString().replace("-", "") + "12345678";
       byte[] data = {1, 2, 3};
-      storage.write(project, change, id, data);
+      storage.write(project, change, id, data, "image/png");
       assertArrayEquals(data, storage.read(project, change, id, 3));
       assertThrows(ResourceNotFoundException.class, () -> storage.read(project, change, id, 2));
       storage.delete(project, change, id);
