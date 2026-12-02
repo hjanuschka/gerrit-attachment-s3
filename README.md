@@ -90,7 +90,7 @@ The stable `/changes/.../attachments/...` URL still checks change access before 
 }
 ```
 
-To skip the Gerrit redirect for **new comments**, enable direct URLs in uploads and allowlist the storage origin in `etc/gerrit.config`:
+To skip the Gerrit redirect for **new comments**, enable direct URLs in uploads and allowlist the storage URL in `etc/gerrit.config`:
 
 ```ini
 [attachments]
@@ -98,7 +98,7 @@ To skip the Gerrit redirect for **new comments**, enable direct URLs in uploads 
   insertDirectUrls = true
 [change]
   allowMarkdownImagesInComments = true
-  allowedImageOrigins = https://my-company-gerrit-images.s3.us-east-1.amazonaws.com
+  additionalAllowedImageUrls = https://my-company-gerrit-images.s3.us-east-1.amazonaws.com
 ```
 
 The editor then stores the public S3 URL in the comment itself; the browser loads it without requesting Gerrit. Existing comments with `/changes/.../attachments/...` URLs still use Gerrit's redirect. Changing the bucket or CDN hostname requires keeping old public URLs working or updating those comments.
