@@ -1,12 +1,12 @@
 # Amazon S3 attachment storage for Gerrit
 
-`AttachmentStorage` plugin for [Gerrit image attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks change visibility, validates uploads, and serves images; this plugin stores the bytes in a private S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. Credentials come from the AWS SDK default provider chain, not `gerrit.config`.
+`AttachmentStorage` plugin for [Gerrit change attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks change visibility and validates uploads; this plugin stores bytes and their content type in a private S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. The backend accepts non-image files as well, but Gerrit's current upload REST API accepts only images. Credentials come from the AWS SDK default provider chain, not `gerrit.config`.
 
-Gerrit enforces the 20-image-per-change quota in a shared Git ref and deletes unreferenced uploads after 30 days. Use a Gerrit WAR containing the [`AttachmentStorage` API in CL 660383 PS4](https://gerrit-review.googlesource.com/c/gerrit/+/660383/4).
+Gerrit enforces the 20-attachment-per-change quota in a shared Git ref and deletes unreferenced uploads after 30 days. Use a Gerrit WAR containing the [`AttachmentStorage` API in CL 660383 PS7](https://gerrit-review.googlesource.com/c/gerrit/+/660383/7).
 
 ## Build and install
 
-Requires Java 21+, Maven, and a built Gerrit checkout at CL 660383 PS4 or newer. The build script extracts the Gerrit API JARs from that checkout's WAR into ignored `.build-libs/`.
+Requires Java 21+, Maven, and a built Gerrit checkout at CL 660383 PS7 or newer. The build script extracts the Gerrit API JARs from that checkout's WAR into ignored `.build-libs/`.
 
 ```sh
 ./build.sh /path/to/gerrit-checkout

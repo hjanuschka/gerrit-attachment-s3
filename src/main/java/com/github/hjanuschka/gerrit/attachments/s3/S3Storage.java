@@ -98,7 +98,7 @@ public class S3Storage implements AttachmentStorage {
               .build(),
           RequestBody.fromBytes(bytes));
     } catch (SdkException e) {
-      throw new IOException("S3 image upload failed", e);
+      throw new IOException("S3 attachment upload failed", e);
     }
   }
 
@@ -121,9 +121,9 @@ public class S3Storage implements AttachmentStorage {
       return bytes;
     } catch (S3Exception e) {
       if (e.statusCode() == 404) throw new ResourceNotFoundException("Attachment not found");
-      throw new IOException("S3 image read failed", e);
+      throw new IOException("S3 attachment read failed", e);
     } catch (SdkException e) {
-      throw new IOException("S3 image read failed", e);
+      throw new IOException("S3 attachment read failed", e);
     }
   }
 
@@ -140,7 +140,7 @@ public class S3Storage implements AttachmentStorage {
       s3.deleteObject(
           DeleteObjectRequest.builder().bucket(bucket).key(prefix(project, changeId) + id).build());
     } catch (SdkException e) {
-      throw new IOException("S3 image deletion failed", e);
+      throw new IOException("S3 attachment deletion failed", e);
     }
   }
 }
