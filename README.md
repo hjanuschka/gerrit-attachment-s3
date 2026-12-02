@@ -1,12 +1,12 @@
 # Amazon S3 attachment storage for Gerrit
 
-`AttachmentStorage` plugin for [Gerrit change attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks change visibility and validates uploads; this plugin stores bytes and their content type in a private S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. The backend accepts non-image files as well, but Gerrit's current upload REST API accepts only images. Credentials come from the AWS SDK default provider chain, not `gerrit.config`.
+`AttachmentStorage` plugin for [Gerrit change attachments](https://issues.gerritcodereview.com/issues/590940687). Gerrit checks change visibility and validates uploads; this plugin stores bytes and their content type in a private S3 bucket under `<project>/<change-number>/<git-blob-sha1>`. The backend accepts non-image files as well. Gerrit accepts only images by default, but sites can allow additional types with `attachments.allowedType`; non-images are downloaded as attachments from Gerrit. Credentials come from the AWS SDK default provider chain, not `gerrit.config`.
 
-Gerrit enforces the 20-attachment-per-change quota in a shared Git ref and deletes unreferenced uploads after 30 days. Use a Gerrit WAR containing the [`AttachmentStorage` API in CL 660383 PS7](https://gerrit-review.googlesource.com/c/gerrit/+/660383/7).
+Gerrit enforces the 20-attachment-per-change quota in a shared Git ref and deletes unreferenced uploads after 30 days. Use a Gerrit WAR containing the [`AttachmentStorage` API in CL 660383 PS8](https://gerrit-review.googlesource.com/c/gerrit/+/660383/8).
 
 ## Build and install
 
-Requires Java 21+, Maven, and a built Gerrit checkout at CL 660383 PS7 or newer. The build script extracts the Gerrit API JARs from that checkout's WAR into ignored `.build-libs/`.
+Requires Java 21+, Maven, and a built Gerrit checkout at CL 660383 PS8 or newer. The build script extracts the Gerrit API JARs from that checkout's WAR into ignored `.build-libs/`.
 
 ```sh
 ./build.sh /path/to/gerrit-checkout
@@ -76,7 +76,7 @@ By default Gerrit checks the change ACL and streams each image from its private 
   publicBaseUrl = https://my-company-gerrit-images.s3.us-east-1.amazonaws.com
 ```
 
-The stable `/changes/.../attachments/...` URL still checks change access before returning a redirect, but **S3 does not check the change ACL**. Anyone who knows an object URL can fetch that image, including images from private changes. Only enable this for sites where that exposure is acceptable. The bucket must allow anonymous `s3:GetObject` on attachment objects, or use an HTTPS CDN that can serve them without Gerrit. For a dedicated public-read bucket, this is the additional bucket policy (retain the private IAM role permissions above for uploads and cleanup):
+The stable `/changes/.../attachments/...` URL still checks change access before returning a redirect, but **S3 does not check the change ACL**. Anyone who knows an object URL can fetch any attachment in the public bucket, including non-images and files on private changes. Gerrit never redirects non-image downloads, but the public bucket still exposes their bytes. Only enable this for sites where that exposure is acceptable. The bucket must allow anonymous `s3:GetObject` on attachment objects, or use an HTTPS CDN that can serve them without Gerrit. For a dedicated public-read bucket, this is the additional bucket policy (retain the private IAM role permissions above for uploads and cleanup):
 
 ```json
 {
